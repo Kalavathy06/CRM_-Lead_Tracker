@@ -1,24 +1,38 @@
-import { Lead } from '../types/lead';
-import { StageBadge } from './StageBadge';
-import { Building2, MapPin, User, Calendar, DollarSign, Briefcase, Pencil, Trash2 } from 'lucide-react';
+import { Lead, LeadStage } from '../types/lead';
+import { Building2, MapPin, User, Calendar, IndianRupee, Briefcase, Pencil, Trash2,  } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLeads } from '../context/LeadContext';
 import { useState } from 'react';
+import { ConfirmDialog } from './ConfirmDialog';
+
+const stages: LeadStage[] = ['New', 'Contacted', 'Proposal Sent', 'Negotiation', 'Closed Won', 'Closed Lost'];
 
 interface LeadTableProps {
   leads: Lead[];
 }
 
 export function LeadTable({ leads }: LeadTableProps) {
-  const { deleteLead } = useLeads();
+  const { deleteLead, updateLead } = useLeads();
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [updatingStageId, setUpdatingStageId] = useState<string | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const handleDelete = async (id: string) => {
-    if (confirm('Are you sure you want to delete this lead?')) {
-      setDeletingId(id);
-      await deleteLead(id);
-      setDeletingId(null);
-    }
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId) return;
+    setDeletingId(deleteTargetId);
+    await deleteLead(deleteTargetId);
+    setDeletingId(null);
+    setDeleteTargetId(null);
+  };
+
+  const handleStageChange = async (id: string, stage: LeadStage) => {
+    setUpdatingStageId(id);
+    await updateLead(id, { stage });
+    setUpdatingStageId(null);
   };
 
   if (leads.length === 0) {
@@ -34,6 +48,7 @@ export function LeadTable({ leads }: LeadTableProps) {
   }
 
   return (
+    <>
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full">
@@ -46,6 +61,7 @@ export function LeadTable({ leads }: LeadTableProps) {
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Stage</th>
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Owner</th>
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Updated</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Details</th>
               <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
             </tr>
           </thead>
@@ -58,6 +74,9 @@ export function LeadTable({ leads }: LeadTableProps) {
                     <div className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
                       <Building2 className="w-3.5 h-3.5" />
                       {lead.business}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-1">
+                      Source: {lead.lead_source || 'Website'} • Priority: {lead.priority || 'Medium'}
                     </div>
                   </div>
                 </td>
@@ -75,12 +94,23 @@ export function LeadTable({ leads }: LeadTableProps) {
                 </td>
                 <td className="px-4 py-4">
                   <div className="flex items-center gap-1.5 text-gray-900 font-medium">
-                    <DollarSign className="w-4 h-4 text-gray-400" />
+                    <IndianRupee className="w-4 h-4 text-gray-400" />
                     {lead.budget}
                   </div>
                 </td>
                 <td className="px-4 py-4">
-                  <StageBadge stage={lead.stage} size="sm" />
+                  <select
+                    value={lead.stage}
+                    onChange={(e) => handleStageChange(lead.id, e.target.value as LeadStage)}
+                    disabled={updatingStageId === lead.id}
+                    className="cursor-pointer rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                  >
+                    {stages.map(stage => (
+                      <option key={stage} value={stage}>
+                        {stage}
+                      </option>
+                    ))}
+                  </select>
                 </td>
                 <td className="px-4 py-4">
                   <div className="flex items-center gap-1.5 text-gray-600">
@@ -95,17 +125,26 @@ export function LeadTable({ leads }: LeadTableProps) {
                   </div>
                 </td>
                 <td className="px-4 py-4">
+                  <div className="space-y-1 text-sm text-gray-600">
+                    <div><span className="text-gray-500">Source:</span> {lead.lead_source || 'Website'}</div>
+                    <div><span className="text-gray-500">Priority:</span> {lead.priority || 'Medium'}</div>
+                    <div><span className="text-gray-500">Deal value:</span> {lead.deal_value || '—'}</div>
+                    <div><span className="text-gray-500">Follow-up:</span> {lead.followup || '—'}</div>
+                    <div className="pt-1 text-gray-500"><span className="text-gray-700">Notes:</span> {lead.notes || 'No notes yet.'}</div>
+                  </div>
+                </td>
+                <td className="px-4 py-4">
                   <div className="flex items-center justify-end gap-1">
                     <Link
                       to={`/edit/${lead.id}`}
-                      className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      className="cursor-pointer p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                     >
                       <Pencil className="w-4 h-4" />
                     </Link>
                     <button
                       onClick={() => handleDelete(lead.id)}
                       disabled={deletingId === lead.id}
-                      className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-50"
+                      className="cursor-pointer p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-50"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -117,5 +156,16 @@ export function LeadTable({ leads }: LeadTableProps) {
         </table>
       </div>
     </div>
+    <ConfirmDialog
+      open={Boolean(deleteTargetId)}
+      title="Delete lead"
+      message="This lead will be removed from your list."
+      confirmLabel="Delete"
+      cancelLabel="Cancel"
+      confirmTone="danger"
+      onConfirm={confirmDelete}
+      onCancel={() => setDeleteTargetId(null)}
+    />
+    </>
   );
 }

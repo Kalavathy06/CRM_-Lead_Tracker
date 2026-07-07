@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useLeads } from '../context/LeadContext';
-import { LeadStage } from '../types/lead';
-import { ArrowLeft, Save, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-
-const stages: LeadStage[] = ['New', 'Contacted', 'Proposal Sent', 'Negotiation', 'Closed Won', 'Closed Lost'];
+import { useLeads } from '../context/LeadContext';
+import { LeadPriority, LeadStage } from '../types/lead';
+import { CitySelect } from '../components/CitySelect';
+import { leadSourceOptions, ownerOptions, priorityOptions, serviceOptions, stages } from '../data/leadOptions';
 
 export function EditLead() {
   const { id } = useParams<{ id: string }>();
@@ -21,11 +22,26 @@ export function EditLead() {
     owner: '',
     notes: '',
     followup: '',
+    lead_source: leadSourceOptions[0],
+    deal_value: '',
+    priority: 'Medium' as LeadPriority,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        navigate('/');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [navigate]);
 
   useEffect(() => {
     if (id) {
@@ -41,6 +57,9 @@ export function EditLead() {
           owner: lead.owner,
           notes: lead.notes || '',
           followup: lead.followup || '',
+          lead_source: lead.lead_source || leadSourceOptions[0],
+          deal_value: lead.deal_value || '',
+          priority: lead.priority || 'Medium',
         });
       } else {
         navigate('/');
@@ -76,18 +95,21 @@ export function EditLead() {
   };
 
   const handleDelete = async () => {
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = async () => {
     if (!id) return;
-    if (confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
-      setDeleting(true);
-      try {
-        await deleteLead(id);
-        navigate('/');
-      } catch (error) {
-        console.error('Failed to delete lead:', error);
-        alert('Failed to delete lead. Please try again.');
-      } finally {
-        setDeleting(false);
-      }
+    setDeleting(true);
+    try {
+      await deleteLead(id);
+      navigate('/');
+    } catch (error) {
+      console.error('Failed to delete lead:', error);
+      alert('Failed to delete lead. Please try again.');
+    } finally {
+      setDeleting(false);
+      setShowDeleteConfirm(false);
     }
   };
 
@@ -95,6 +117,10 @@ export function EditLead() {
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
     const { name, value } = e.target;
+    updateField(name, value);
+  };
+
+  const updateField = (name: string, value: string) => {
     setFormData(prev => ({ ...prev, [name]: value }));
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
@@ -110,6 +136,7 @@ export function EditLead() {
   }
 
   return (
+    <>
     <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="mb-6">
         <Link
@@ -183,16 +210,20 @@ export function EditLead() {
                 <label className="block text-sm font-medium text-gray-700 mb-1.5">
                   Service <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="text"
+                <select
                   name="service"
                   value={formData.service}
                   onChange={handleChange}
                   className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                     errors.service ? 'border-red-300' : 'border-gray-200'
                   }`}
-                  placeholder="e.g., Google Ads, SEO, Web Development"
-                />
+                >
+                  {serviceOptions.map(service => (
+                    <option key={service} value={service}>
+                      {service}
+                    </option>
+                  ))}
+                </select>
                 {errors.service && (
                   <p className="text-sm text-red-500 mt-1">{errors.service}</p>
                 )}
@@ -226,19 +257,10 @@ export function EditLead() {
             <div className="pt-4 border-t border-gray-100">
               <p className="text-sm text-gray-500 mb-4">Optional fields</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    City
-                  </label>
-                  <input
-                    type="text"
-                    name="city"
-                    value={formData.city}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Location"
-                  />
-                </div>
+                <CitySelect
+                  value={formData.city}
+                  onChange={value => updateField('city', value)}
+                />
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
@@ -256,29 +278,82 @@ export function EditLead() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Owner
+                    Lead Source
+                  </label>
+                  <select
+                    name="lead_source"
+                    value={formData.lead_source}
+                    onChange={handleChange}
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {leadSourceOptions.map(source => (
+                      <option key={source} value={source}>
+                        {source}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Deal Value
                   </label>
                   <input
                     type="text"
-                    name="owner"
-                    value={formData.owner}
+                    name="deal_value"
+                    value={formData.deal_value}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Assigned sales person"
+                    placeholder="e.g., 75000"
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Follow-up Date
+                    Priority
+                  </label>
+                  <select
+                    name="priority"
+                    value={formData.priority}
+                    onChange={handleChange}
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {priorityOptions.map(priority => (
+                      <option key={priority} value={priority}>
+                        {priority}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Owner
+                  </label>
+                  <select
+                    name="owner"
+                    value={formData.owner}
+                    onChange={handleChange}
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {ownerOptions.map(owner => (
+                      <option key={owner} value={owner}>
+                        {owner}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Next Follow-up Date
                   </label>
                   <input
-                    type="text"
+                    type="date"
                     name="followup"
                     value={formData.followup}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="e.g., 25 Jul 2026"
                   />
                 </div>
 
@@ -292,7 +367,7 @@ export function EditLead() {
                     onChange={handleChange}
                     rows={3}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-                    placeholder="Additional notes about this lead..."
+                    placeholder="What happened on the last call?"
                   />
                 </div>
               </div>
@@ -302,25 +377,31 @@ export function EditLead() {
           <div className="flex items-center justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
             <Link
               to="/"
-              className="px-4 py-2.5 text-gray-600 hover:text-gray-900 font-medium transition-colors"
+              className="cursor-pointer px-4 py-2.5 text-gray-600 hover:text-gray-900 font-medium transition-colors"
             >
               Cancel
             </Link>
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex cursor-pointer items-center gap-2 px-5 py-2.5 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saving ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Save className="w-4 h-4" />
-              )}
               {saving ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>
       </div>
     </div>
+    <ConfirmDialog
+      open={showDeleteConfirm}
+      title="Delete lead"
+      message="This lead will be removed from your list."
+      confirmLabel="Delete"
+      cancelLabel="Cancel"
+      confirmTone="danger"
+      onConfirm={confirmDelete}
+      onCancel={() => setShowDeleteConfirm(false)}
+    />
+    </>
   );
 }

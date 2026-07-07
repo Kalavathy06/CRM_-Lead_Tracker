@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Plus, Users } from 'lucide-react';
+import { LayoutDashboard, Users } from 'lucide-react';
 
 export function Navbar() {
   const location = useLocation();
@@ -30,17 +30,6 @@ export function Navbar() {
             >
               <LayoutDashboard className="w-4 h-4" />
               Dashboard
-            </Link>
-            <Link
-              to="/add"
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                isActive('/add')
-                  ? 'bg-white text-blue-700'
-                  : 'text-white/80 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Plus className="w-4 h-4" />
-              Add Lead
             </Link>
           </div>
         </div>

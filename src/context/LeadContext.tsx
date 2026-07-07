@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { supabase } from '../lib/supabase';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { Lead, LeadInput, LeadStage } from '../types/lead';
+import { dummyLeads } from '../data/dummyLeads';
 
 interface LeadContextType {
   leads: Lead[];
@@ -22,27 +22,65 @@ interface FilterOptions {
   search?: string;
 }
 
-interface StageStats {
-  [key in LeadStage]: number;
-}
+type StageStats = Record<LeadStage, number>;
+
+const STORAGE_KEY = 'lead-tracker-leads';
+
+const getStoredLeads = (): Lead[] => {
+  if (typeof window === 'undefined') return dummyLeads;
+
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (!stored) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(dummyLeads));
+      return dummyLeads;
+    }
+
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) ? parsed : dummyLeads;
+  } catch {
+    return dummyLeads;
+  }
+};
+
+const persistLeads = (leads: Lead[]) => {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(leads));
+  } catch {
+    // Ignore storage write failures
+  }
+};
+
+const createLeadId = () => {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
+
+const formatUpdatedDate = () => {
+  return new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  }).replace(/ /g, ' ');
+};
 
 const LeadContext = createContext<LeadContextType | undefined>(undefined);
 
 export function LeadProvider({ children }: { children: ReactNode }) {
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [leads, setLeads] = useState<Lead[]>(() => getStoredLeads());
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchLeads = useCallback(async () => {
     try {
       setLoading(true);
-      const { data, error: fetchError } = await supabase
-        .from('leads')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (fetchError) throw fetchError;
-      setLeads(data || []);
+      const storedLeads = getStoredLeads();
+      setLeads(storedLeads);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch leads');
@@ -52,48 +90,60 @@ export function LeadProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    fetchLeads();
+    void fetchLeads();
   }, [fetchLeads]);
 
   const addLead = async (leadData: LeadInput) => {
-    const today = new Date().toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    }).replace(/ /g, ' ');
+    const today = formatUpdatedDate();
+    const newLead: Lead = {
+      id: createLeadId(),
+      created_at: new Date().toISOString(),
+      updated: today,
+      notes: leadData.notes || '',
+      followup: leadData.followup || '',
+      lead_source: leadData.lead_source || 'Website',
+      deal_value: leadData.deal_value || '',
+      priority: leadData.priority || 'Medium',
+      ...leadData,
+    };
 
-    const { error: insertError } = await supabase
-      .from('leads')
-      .insert([{ ...leadData, updated: today }]);
-
-    if (insertError) throw insertError;
-    await fetchLeads();
+    setLeads(prev => {
+      const nextLeads = [newLead, ...prev];
+      persistLeads(nextLeads);
+      return nextLeads;
+    });
+    setError(null);
   };
 
   const updateLead = async (id: string, leadData: Partial<LeadInput>) => {
-    const today = new Date().toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    }).replace(/ /g, ' ');
+    const today = formatUpdatedDate();
 
-    const { error: updateError } = await supabase
-      .from('leads')
-      .update({ ...leadData, updated: today })
-      .eq('id', id);
+    setLeads(prev => {
+      const nextLeads = prev.map(lead => {
+        if (lead.id !== id) return lead;
 
-    if (updateError) throw updateError;
-    await fetchLeads();
+        return {
+          ...lead,
+          ...leadData,
+          updated: today,
+          notes: leadData.notes ?? lead.notes,
+          followup: leadData.followup ?? lead.followup,
+        };
+      });
+
+      persistLeads(nextLeads);
+      return nextLeads;
+    });
+    setError(null);
   };
 
   const deleteLead = async (id: string) => {
-    const { error: deleteError } = await supabase
-      .from('leads')
-      .delete()
-      .eq('id', id);
-
-    if (deleteError) throw deleteError;
-    await fetchLeads();
+    setLeads(prev => {
+      const nextLeads = prev.filter(lead => lead.id !== id);
+      persistLeads(nextLeads);
+      return nextLeads;
+    });
+    setError(null);
   };
 
   const getLeadById = (id: string) => leads.find(lead => lead.id === id);
@@ -119,6 +169,7 @@ export function LeadProvider({ children }: { children: ReactNode }) {
     const stages: LeadStage[] = ['New', 'Contacted', 'Proposal Sent', 'Negotiation', 'Closed Won', 'Closed Lost'];
     return stages.reduce((acc, stage) => {
       acc[stage] = leads.filter(lead => lead.stage === stage).length;
+      return acc;
     }, {} as StageStats);
   };
 

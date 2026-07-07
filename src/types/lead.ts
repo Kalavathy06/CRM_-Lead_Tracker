@@ -1,4 +1,5 @@
 export type LeadStage = 'New' | 'Contacted' | 'Proposal Sent' | 'Negotiation' | 'Closed Won' | 'Closed Lost';
+export type LeadPriority = 'High' | 'Medium' | 'Low';
 
 export interface Lead {
   id: string;
@@ -13,6 +14,9 @@ export interface Lead {
   followup: string;
   updated: string;
   created_at: string;
+  lead_source: string;
+  deal_value: string;
+  priority: LeadPriority;
 }
 
 export interface LeadInput {
@@ -26,4 +30,7 @@ export interface LeadInput {
   notes?: string;
   followup?: string;
   updated?: string;
+  lead_source?: string;
+  deal_value?: string;
+  priority?: LeadPriority;
 }
